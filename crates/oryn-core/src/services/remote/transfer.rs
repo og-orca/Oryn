@@ -338,11 +338,15 @@ impl Uploader<'_> {
 
     fn stream(&self, src: &Path, dir: &str, name: &str) -> Result<Step, String> {
         let remote = join(dir, name);
-        let part = join(dir, &format!(".{name}.oryn-part"));
         let mut local = File::open(src).map_err(|e| e.to_string())?;
         let total = local.metadata().map(|m| m.len()).unwrap_or(0);
         let session = self.session.lock();
         let sftp = session.sftp();
+        let taken = |work: &str| sftp.lstat(Path::new(&join(dir, work))).is_ok();
+        let part = join(
+            dir,
+            &crate::fs_safe::free_work_name(name, "oryn-part", taken),
+        );
         let mut out = sftp.create(Path::new(&part)).map_err(|e| e.to_string())?;
         let written = self.copy_chunks(&mut local, &mut out, name, total);
         drop(out);

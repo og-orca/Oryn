@@ -3,7 +3,20 @@ use cap_std::ambient_authority;
 use cap_std::fs::{Dir, File, OpenOptions};
 use std::io::{ErrorKind, Read};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::SystemTime;
+
+pub fn free_work_name(name: &str, tag: &str, taken: impl Fn(&str) -> bool) -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let short = &name[..name.floor_char_boundary(100)];
+    loop {
+        let next = NEXT.fetch_add(1, Ordering::Relaxed);
+        let work = format!(".{short}.{}-{next}.{tag}", std::process::id());
+        if !taken(&work) {
+            return work;
+        }
+    }
+}
 
 pub struct SafeRoot {
     dir: Dir,
@@ -61,7 +74,7 @@ impl SafeRoot {
         let name = safe
             .file_name()
             .ok_or_else(|| anyhow!("Refusing to write an entry with an empty path"))?;
-        let part = safe.with_file_name(format!(".{}.oryn-part", name.to_string_lossy()));
+        let part = self.free_part(&safe, name);
         let mut out = self.create_file(&part, unix_mode)?.into_std();
 
         let result = (|| -> Result<u64> {
@@ -97,8 +110,7 @@ impl SafeRoot {
         let name = safe
             .file_name()
             .ok_or_else(|| anyhow!("Refusing to write an entry with an empty path"))?;
-        let part = safe.with_file_name(format!(".{}.oryn-part", name.to_string_lossy()));
-        let _ = self.dir.remove_file(&part);
+        let part = self.free_part(&safe, name);
         let result = link_at(&self.dir, target, &part)
             .with_context(|| format!("Failed to create the link {}", safe.display()))
             .and_then(|()| {
@@ -110,6 +122,11 @@ impl SafeRoot {
             let _ = self.dir.remove_file(&part);
         }
         result
+    }
+
+    fn free_part(&self, safe: &Path, name: &std::ffi::OsStr) -> PathBuf {
+        let taken = |work: &str| self.dir.symlink_metadata(safe.with_file_name(work)).is_ok();
+        safe.with_file_name(free_work_name(&name.to_string_lossy(), "oryn-part", taken))
     }
 
     pub fn create_file(&self, rel: &Path, unix_mode: Option<u32>) -> Result<File> {
@@ -216,6 +233,23 @@ fn sanitize_rel(rel: &Path) -> Result<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_work_name_is_short_enough_for_any_disk_and_skips_names_in_use() {
+        let wide = "\u{1F600}".repeat(63);
+        let first = free_work_name(&wide, "oryn-part", |_| false);
+        assert!(first.len() < 160, "{first}");
+        assert!(first.starts_with(&format!(".{}.", "\u{1F600}".repeat(25))));
+        let seen = std::cell::RefCell::new(Vec::new());
+        let next = free_work_name("a.txt", "oryn-part", |work| {
+            seen.borrow_mut().push(work.to_string());
+            seen.borrow().len() == 1
+        });
+        let seen = seen.into_inner();
+        assert_eq!(seen.len(), 2);
+        assert_eq!(next, seen[1]);
+        assert!(next.starts_with(".a.txt.") && next.ends_with(".oryn-part"));
+    }
     use std::fs;
 
     fn root() -> (tempfile::TempDir, SafeRoot) {
@@ -463,9 +497,9 @@ mod tests {
     }
 
     #[test]
-    fn write_file_replaces_a_temporary_file_left_by_an_earlier_run() {
+    fn write_file_keeps_a_file_named_like_its_work_file() {
         let (tmp, safe) = root();
-        fs::write(tmp.path().join("root/.kept.txt.oryn-part"), "stale").unwrap();
+        fs::write(tmp.path().join("root/.kept.txt.oryn-part"), "mine").unwrap();
 
         safe.write_file(Path::new("kept.txt"), &mut &b"fresh"[..], 1000, None)
             .unwrap();
@@ -474,7 +508,11 @@ mod tests {
             fs::read_to_string(tmp.path().join("root/kept.txt")).unwrap(),
             "fresh"
         );
-        assert_eq!(fs::read_dir(tmp.path().join("root")).unwrap().count(), 1);
+        assert_eq!(
+            fs::read_to_string(tmp.path().join("root/.kept.txt.oryn-part")).unwrap(),
+            "mine"
+        );
+        assert_eq!(fs::read_dir(tmp.path().join("root")).unwrap().count(), 2);
     }
 
     #[test]

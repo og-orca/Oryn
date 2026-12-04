@@ -142,10 +142,9 @@ pub fn apply(
         if next == text {
             continue;
         }
-        let tmp = path.with_file_name(format!(
-            ".{}.oryn-replace",
-            path.file_name().unwrap_or_default().to_string_lossy()
-        ));
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let taken = |work: &str| path.with_file_name(work).symlink_metadata().is_ok();
+        let tmp = path.with_file_name(crate::fs_safe::free_work_name(&name, "oryn-replace", taken));
         let res = fs::write(&tmp, next.as_bytes()).and_then(|_| {
             if let Ok(meta) = fs::metadata(path) {
                 let _ = fs::set_permissions(&tmp, meta.permissions());

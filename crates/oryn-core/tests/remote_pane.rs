@@ -1037,7 +1037,8 @@ fn upload_edge_cases(root: &Path) {
     std::fs::write(served.join("ballast.txt"), "keep me").unwrap();
     std::fs::write(local.join("ballast.txt"), vec![b'n'; 300_000]).unwrap();
     let vanishing = RemovePartOnFirstChunk {
-        part: served.join(".ballast.txt.oryn-part"),
+        dir: served.clone(),
+        name: "ballast.txt",
         removed: AtomicBool::new(false),
     };
     let ballast = transfer::upload(
@@ -1064,7 +1065,8 @@ fn upload_edge_cases(root: &Path) {
 
     std::fs::write(local.join("fresh.bin"), vec![b'f'; 200_000]).unwrap();
     let fresh_sink = RemovePartOnFirstChunk {
-        part: served.join(".fresh.bin.oryn-part"),
+        dir: served.clone(),
+        name: "fresh.bin",
         removed: AtomicBool::new(false),
     };
     let fresh = transfer::upload(
@@ -1118,7 +1120,8 @@ fn upload_edge_cases(root: &Path) {
 
     std::fs::write(local.join("vanish.txt"), "gone").unwrap();
     let vanish_sink = RemovePartOnFirstChunk {
-        part: served.join(".vanish.txt.oryn-part"),
+        dir: served.clone(),
+        name: "vanish.txt",
         removed: AtomicBool::new(false),
     };
     let skip = OverwritePolicy::Skip;
@@ -1162,6 +1165,19 @@ fn upload_edge_cases(root: &Path) {
             .ends_with(".oryn-part")));
     }
 
+    std::fs::write(served.join(".kept.txt.oryn-part"), "mine").unwrap();
+    std::fs::write(local.join("kept.txt"), "sent").unwrap();
+    let beside = transfer::upload(&id, &[local.join("kept.txt")], &dir, overwrite, &[], &all);
+    assert_eq!(beside.report.done, 1, "{:?}", beside.report.failed);
+    assert_eq!(
+        std::fs::read_to_string(served.join("kept.txt")).unwrap(),
+        "sent"
+    );
+    assert_eq!(
+        std::fs::read_to_string(served.join(".kept.txt.oryn-part")).unwrap(),
+        "mine"
+    );
+
     mount::unmount(&id);
 }
 
@@ -1183,14 +1199,24 @@ impl ProgressSink for WriteOnFirstChunk {
 }
 
 struct RemovePartOnFirstChunk {
-    part: PathBuf,
+    dir: PathBuf,
+    name: &'static str,
     removed: AtomicBool,
 }
 
 impl ProgressSink for RemovePartOnFirstChunk {
     fn emit(&self, payload: serde_json::Value) {
         if payload["type"] == "file" && !self.removed.swap(true, Ordering::SeqCst) {
-            std::fs::remove_file(&self.part).unwrap();
+            let head = format!(".{}.", self.name);
+            let part = std::fs::read_dir(&self.dir)
+                .unwrap()
+                .map(|e| e.unwrap().path())
+                .find(|p| {
+                    let n = p.file_name().unwrap().to_string_lossy();
+                    n.starts_with(&head) && n.ends_with(".oryn-part")
+                })
+                .unwrap();
+            std::fs::remove_file(part).unwrap();
         }
     }
 

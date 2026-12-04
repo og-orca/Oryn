@@ -833,12 +833,11 @@ pub(super) fn preserve_metadata(src_meta: &fs::Metadata, dst: &Path) {
 }
 
 fn staged_path(dst: &Path) -> PathBuf {
-    static ATTEMPTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    dst.with_file_name(format!(
-        ".{:.60}.{}-{}.oryn-part",
-        CopyEngine::name_of(dst),
-        std::process::id(),
-        ATTEMPTS.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    let taken = |work: &str| dst.with_file_name(work).symlink_metadata().is_ok();
+    dst.with_file_name(crate::fs_safe::free_work_name(
+        &CopyEngine::name_of(dst),
+        "oryn-part",
+        taken,
     ))
 }
 

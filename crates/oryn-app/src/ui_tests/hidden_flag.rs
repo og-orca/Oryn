@@ -118,7 +118,7 @@ fn found(cx: &mut TestAppContext, tool: &Entity<SearchTool>) -> Vec<String> {
     names
 }
 
-fn replace_all(
+pub(super) fn replace_all(
     cx: &mut TestAppContext,
     window: AnyWindowHandle,
     ws: &Entity<Workspace>,
