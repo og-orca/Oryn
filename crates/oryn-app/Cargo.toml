@@ -35,3 +35,6 @@ accesskit = "0.24"
 gpui-kit = { workspace = true, features = ["test-support"] }
 tempfile = "3"
 zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[target.'cfg(unix)'.dev-dependencies]
+xattr = "1"

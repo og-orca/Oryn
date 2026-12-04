@@ -41,6 +41,9 @@ encoding_rs = "0.8.44"
 [target.'cfg(not(target_os = "macos"))'.dependencies]
 trash = "5"
 
+[target.'cfg(unix)'.dependencies]
+xattr = "1"
+
 [target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
 md-5 = "0.11"
 

@@ -322,6 +322,23 @@ mod tests {
         }
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_copy_that_is_not_a_clone_keeps_the_extended_attributes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (src, dst) = (tmp.path().join("a.txt"), tmp.path().join("b.txt"));
+        fs::write(&src, "tagged").unwrap();
+        xattr::set(&src, "user.oryn.tags", b"red").unwrap();
+        let sink = crate::batch::Progress::default();
+        sink.set_verify(true);
+
+        let out = copy(&sink, &src, &dst, OverwritePolicy::Overwrite);
+
+        assert!(out.ok);
+        let copied = xattr::get(&dst, "user.oryn.tags").unwrap();
+        assert_eq!(copied.as_deref(), Some(&b"red"[..]));
+    }
+
     struct HookSink<F: Fn() + Send + Sync>(F);
 
     impl<F: Fn() + Send + Sync> ProgressSink for HookSink<F> {

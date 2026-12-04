@@ -3838,6 +3838,7 @@ fn a_move_to_trash_is_undone_and_redone(cx: &mut TestAppContext) {
 mod archive_paths;
 mod batch_safe;
 mod batch_undo;
+mod extra_data;
 mod keep_never_replaces;
 mod tags;
 mod tags_follow;

@@ -56,13 +56,13 @@ fn a_program_that_never_ends_is_stopped() {
 }
 
 #[cfg(target_os = "macos")]
-struct SecondDisk {
+pub(super) struct SecondDisk {
     mount: PathBuf,
 }
 
 #[cfg(target_os = "macos")]
 impl SecondDisk {
-    fn new(root: &Path) -> Self {
+    pub(super) fn new(root: &Path) -> Self {
         let image = root.join("second.dmg");
         let mount = root.join("second");
         std::fs::create_dir(&mount).unwrap();
@@ -92,7 +92,7 @@ impl SecondDisk {
         Self { mount }
     }
 
-    fn path(&self) -> &Path {
+    pub(super) fn path(&self) -> &Path {
         &self.mount
     }
 }
@@ -108,13 +108,13 @@ impl Drop for SecondDisk {
 }
 
 #[cfg(target_os = "linux")]
-struct SecondDisk {
+pub(super) struct SecondDisk {
     dir: tempfile::TempDir,
 }
 
 #[cfg(target_os = "linux")]
 impl SecondDisk {
-    fn new(root: &Path) -> Self {
+    pub(super) fn new(root: &Path) -> Self {
         use std::os::unix::fs::MetadataExt;
         let dir = tempfile::tempdir_in("/dev/shm").expect("a second disk at /dev/shm");
         let device = |p: &Path| std::fs::metadata(p).unwrap().dev();
@@ -126,7 +126,7 @@ impl SecondDisk {
         Self { dir }
     }
 
-    fn path(&self) -> &Path {
+    pub(super) fn path(&self) -> &Path {
         self.dir.path()
     }
 }

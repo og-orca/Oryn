@@ -449,6 +449,7 @@ impl<'a> CopyEngine<'a> {
             .map(|_| self.sink.copied(&staged))
             .and_then(|_| self.verify(src, &staged))
             .and_then(|_| {
+                keep_extra_data(src, &staged);
                 preserve_metadata(meta, &staged);
                 self.place(&staged, dst).map_err(CopyError::from)
             });
@@ -825,6 +826,18 @@ fn clear_read_only(path: &Path) {
 
 #[cfg(not(windows))]
 fn clear_read_only(_path: &Path) {}
+
+#[cfg(unix)]
+fn keep_extra_data(src: &Path, dst: &Path) {
+    let names = xattr::list(src).into_iter().flatten();
+    let values = names.filter_map(|name| Some((xattr::get(src, &name).ok()??, name)));
+    for (value, name) in values {
+        let _ = xattr::set(dst, &name, &value);
+    }
+}
+
+#[cfg(not(unix))]
+fn keep_extra_data(_src: &Path, _dst: &Path) {}
 
 pub(super) fn preserve_metadata(src_meta: &fs::Metadata, dst: &Path) {
     let _ = fs::set_permissions(dst, src_meta.permissions());

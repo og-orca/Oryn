@@ -5794,6 +5794,7 @@ dependencies = [
  "tempfile",
  "ureq",
  "winresource",
+ "xattr",
  "zip",
 ]
 
@@ -5836,6 +5837,7 @@ dependencies = [
  "trash",
  "walkdir",
  "windows 0.62.2",
+ "xattr",
  "zip",
 ]
 

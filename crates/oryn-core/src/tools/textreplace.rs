@@ -1,4 +1,5 @@
 use std::fs;
+use std::io::{Seek, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -142,25 +143,25 @@ pub fn apply(
         if next == text {
             continue;
         }
-        let tmp = path.with_file_name(format!(
-            ".{}.oryn-replace",
-            path.file_name().unwrap_or_default().to_string_lossy()
-        ));
-        let res = fs::write(&tmp, next.as_bytes()).and_then(|_| {
-            if let Ok(meta) = fs::metadata(path) {
-                let _ = fs::set_permissions(&tmp, meta.permissions());
-            }
-            fs::rename(&tmp, path)
-        });
-        match res {
+        match write_in_place(path, &text, &next) {
             Ok(()) => changed += 1,
-            Err(e) => {
-                let _ = fs::remove_file(&tmp);
-                failed.push((path.display().to_string(), e.to_string()));
-            }
+            Err(e) => failed.push((path.display().to_string(), e.to_string())),
         }
     }
     Ok((changed, failed))
+}
+
+fn write_in_place(path: &Path, old: &str, new: &str) -> std::io::Result<()> {
+    let mut file = fs::OpenOptions::new().write(true).open(path)?;
+    put_text(&mut file, new).inspect_err(|_| {
+        let _ = put_text(&mut file, old);
+    })
+}
+
+fn put_text(file: &mut fs::File, text: &str) -> std::io::Result<()> {
+    file.seek(std::io::SeekFrom::Start(0))?;
+    file.write_all(text.as_bytes())?;
+    file.set_len(text.len() as u64)
 }
 
 #[cfg(test)]
